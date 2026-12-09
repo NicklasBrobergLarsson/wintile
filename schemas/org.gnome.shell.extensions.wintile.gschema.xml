@@ -55,6 +55,11 @@
       <summary>Turn on/off mouse positioning</summary>
       <description>When on, dragging windows with the mouse will allow placement into the grid.</description>
     </key>
+    <key name="shift-disables-snap" type="b">
+      <default>false</default>
+      <summary>Hold Shift to suppress snapping while dragging</summary>
+      <description>When on, holding Shift during a window drag hides the snap preview and the window is not resized on drop, overriding the normal edge/corner snap behaviour.</description>
+    </key>
     <key name="preview-on-drag" type="b">
       <default>false</default>
       <summary>Show the snap preview whenever a window is dragged</summary>

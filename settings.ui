@@ -208,6 +208,20 @@
                     </object>
                 </child>
 
+                <!-- Shift Disables Snap Row -->
+                <child>
+                    <object class="AdwActionRow" id="shiftDisablesSnapRow">
+                        <property name="title">Hold Shift to suppress snapping</property>
+                        <property name="subtitle">While Shift is held during a window drag, no snap preview is shown and the window is not resized on drop</property>
+
+                        <child>
+                            <object class="GtkCheckButton" id="shiftDisablesSnapInput">
+                                <property name="active">false</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+
                 <!-- Preview Distance Row -->
                 <child>
                     <object class="AdwActionRow" id="previewDistanceRow">

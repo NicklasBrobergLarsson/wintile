@@ -118,6 +118,7 @@ function buildPrefsWidget() {
         bindSettings(builder.get_object('minimizeInput'), 'use-minimize');
         bindSettings(builder.get_object('previewInput'), 'preview');
         bindSettings(builder.get_object('previewOnDragInput'), 'preview-on-drag');
+        bindSettings(builder.get_object('shiftDisablesSnapInput'), 'shift-disables-snap');
         bindSettings(builder.get_object('doubleWidthInput'), 'double-width');
         bindSettings(builder.get_object('debugInput'), 'debug');
         ultrawideOnlyInput.connect('notify::active', toggleUltrawide);

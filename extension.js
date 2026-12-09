@@ -69,6 +69,7 @@ let config = {
     preview: {
         enabled: true,
         onDrag: false,
+        shiftDisables: false,
         doubleWidth: true,
         distance: 75,
         delay: 500,
@@ -93,6 +94,7 @@ function updateSettings() {
     config.useMinimize = gsettings.get_value('use-minimize').deep_unpack();
     config.preview.enabled = gsettings.get_value('preview').deep_unpack();
     config.preview.onDrag = gsettings.get_value('preview-on-drag').deep_unpack();
+    config.preview.shiftDisables = gsettings.get_value('shift-disables-snap').deep_unpack();
     config.preview.distance = gsettings.get_value('distance').deep_unpack();
     config.preview.delay = gsettings.get_value('delay').deep_unpack();
     config.gap = gsettings.get_value('gap').deep_unpack();
@@ -813,6 +815,19 @@ function checkIfNearGrid(app) {
     let [mouseX, mouseY, mask] = global.get_pointer();
     let ctrlPressed = (mask & Clutter.ModifierType.CONTROL_MASK) !== 0 || config.preview.onDrag;
     let superPressed = mask & Clutter.ModifierType.MOD4_MASK; // windows key
+
+    // Optional escape hatch: holding Shift suppresses the snap preview and any
+    // resize on drop, no matter where the pointer is.
+    if (config.preview.shiftDisables && (mask & Clutter.ModifierType.SHIFT_MASK) !== 0) {
+        _log('checkIfNearGrid) shift held - snap suppressed');
+        dragStart = null;
+        hidePreview();
+        checkIfNearGridTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, config.preview.delay, () => {
+            checkIfNearGrid(app);
+        });
+        return;
+    }
+
     var close = false;
 
     var monitorIndex = getCurrentMonitor();
