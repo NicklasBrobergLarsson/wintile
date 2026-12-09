@@ -67,6 +67,13 @@ function buildPrefsWidget() {
             });
         };
 
+        const connectTrackWeights = (input, setting) => {
+            input.text = gsettings.get_string(setting);
+            input.connect('changed', entry => {
+                gsettings.set_string(setting, entry.text.trim());
+            });
+        };
+
         let ultrawideOnlyInput = builder.get_object('ultrawideOnlyInput');
         let nonUltrawideGroup = builder.get_object('nonUltrawideGroup');
 
@@ -89,11 +96,28 @@ function buildPrefsWidget() {
         connectAndSetInt(builder.get_object('previewDelaySettingInt'), 'delay');
         connectAndSetInt(builder.get_object('gapSettingInt'), 'gap');
 
+        connectTrackWeights(builder.get_object('colWidthsInput'), 'col-widths');
+        connectTrackWeights(builder.get_object('rowHeightsInput'), 'row-heights');
+
+        // only show the track weight editors when more than one track is configured
+        let colWidthsRow = builder.get_object('colWidthsRow');
+        let rowHeightsRow = builder.get_object('rowHeightsRow');
+        let colsSettingInt = builder.get_object('colsSettingInt');
+        let rowsSettingInt = builder.get_object('rowsSettingInt');
+        const toggleTrackWeightRows = () => {
+            colWidthsRow.visible = colsSettingInt.value > 1;
+            rowHeightsRow.visible = rowsSettingInt.value > 1;
+        };
+        colsSettingInt.connect('value-changed', toggleTrackWeightRows);
+        rowsSettingInt.connect('value-changed', toggleTrackWeightRows);
+        toggleTrackWeightRows();
+
         // all other settings need a bind
         bindSettings(builder.get_object('ultrawideOnlyInput'), 'ultrawide-only');
         bindSettings(builder.get_object('maximizeInput'), 'use-maximize');
         bindSettings(builder.get_object('minimizeInput'), 'use-minimize');
         bindSettings(builder.get_object('previewInput'), 'preview');
+        bindSettings(builder.get_object('previewOnDragInput'), 'preview-on-drag');
         bindSettings(builder.get_object('doubleWidthInput'), 'double-width');
         bindSettings(builder.get_object('debugInput'), 'debug');
         ultrawideOnlyInput.connect('notify::active', toggleUltrawide);

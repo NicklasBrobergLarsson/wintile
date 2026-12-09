@@ -59,6 +59,8 @@ function _log(message) {
 let config = {
     cols: 2,
     rows: 2,
+    colWidths: '',
+    rowHeights: '',
     ultrawideOnly: false,
     nonUltraCols: 2,
     nonUltraRows: 2,
@@ -66,6 +68,7 @@ let config = {
     useMinimize: true,
     preview: {
         enabled: true,
+        onDrag: false,
         doubleWidth: true,
         distance: 75,
         delay: 500,
@@ -80,6 +83,8 @@ let config = {
 function updateSettings() {
     config.cols = gsettings.get_value('cols').deep_unpack();
     config.rows = gsettings.get_value('rows').deep_unpack();
+    config.colWidths = gsettings.get_value('col-widths').deep_unpack();
+    config.rowHeights = gsettings.get_value('row-heights').deep_unpack();
     config.preview.doubleWidth = gsettings.get_value('double-width').deep_unpack();
     config.ultrawideOnly = gsettings.get_value('ultrawide-only').deep_unpack();
     config.nonUltraCols = gsettings.get_value('non-ultra-cols').deep_unpack();
@@ -87,6 +92,7 @@ function updateSettings() {
     config.useMaximize = gsettings.get_value('use-maximize').deep_unpack();
     config.useMinimize = gsettings.get_value('use-minimize').deep_unpack();
     config.preview.enabled = gsettings.get_value('preview').deep_unpack();
+    config.preview.onDrag = gsettings.get_value('preview-on-drag').deep_unpack();
     config.preview.distance = gsettings.get_value('distance').deep_unpack();
     config.preview.delay = gsettings.get_value('delay').deep_unpack();
     config.gap = gsettings.get_value('gap').deep_unpack();
@@ -173,16 +179,10 @@ function moveApp(app, loc) {
     if (loc.row >= rowCount)
         loc.row = rowCount - 1;
 
-    var colWidth = Math.floor(monitor.width / colCount);
-    var rowHeight = Math.floor(monitor.height / rowCount);
-
-    let x = loc.col * colWidth + monitor.leftEdge;
-    let y = loc.row * rowHeight + monitor.topEdge;
-    let w = loc.width * colWidth;
-    let h = loc.height * rowHeight;
-
-    if (loc.col + loc.width === colCount)
-        w += monitor.width % colCount;
+    let x = monitor.leftEdge + monitor.colOffsets[loc.col];
+    let y = monitor.topEdge + monitor.rowOffsets[loc.row];
+    let w = monitor.colOffsets[loc.col + loc.width] - monitor.colOffsets[loc.col];
+    let h = monitor.rowOffsets[loc.row + loc.height] - monitor.rowOffsets[loc.row];
 
     if (!config.useMaximize) {
         unMaximizeIfMaximized(app);
@@ -766,12 +766,9 @@ function isClose(a, b, distance = config.preview.distance) {
 /**
  *
  * @param {object} loc = { col, row, width, height }
- * @param {number} spaceX - starting x of the screen
- * @param {number} spaceY - starting y of the screen
- * @param {number} colWidth - single col width
- * @param {number} rowHeight - single row height
+ * @param {object} monitor - monitor info from getMonitorInfo()
  */
-function showPreview(loc, spaceX, spaceY, colWidth, rowHeight) {
+function showPreview(loc, monitor) {
     if (preview.loc && JSON.stringify(preview.loc) === JSON.stringify(loc))
         return;
 
@@ -785,10 +782,10 @@ function showPreview(loc, spaceX, spaceY, colWidth, rowHeight) {
         opacity: 255,
         visible: true,
         transition: Clutter.AnimationMode.EASE_OUT_QUAD,
-        x: spaceX + (colWidth * loc.col) + Math.floor(config.gap / 2),
-        y: spaceY + (rowHeight * loc.row) + Math.floor(config.gap / 2),
-        width: colWidth * loc.width - config.gap,
-        height: rowHeight * loc.height - config.gap,
+        x: monitor.x + monitor.colOffsets[loc.col] + Math.floor(config.gap / 2),
+        y: monitor.y + monitor.rowOffsets[loc.row] + Math.floor(config.gap / 2),
+        width: monitor.colOffsets[loc.col + loc.width] - monitor.colOffsets[loc.col] - config.gap,
+        height: monitor.rowOffsets[loc.row + loc.height] - monitor.rowOffsets[loc.row] - config.gap,
     });
 }
 
@@ -814,7 +811,7 @@ function checkIfNearGrid(app) {
         return;
 
     let [mouseX, mouseY, mask] = global.get_pointer();
-    let ctrlPressed = mask & Clutter.ModifierType.CONTROL_MASK;
+    let ctrlPressed = (mask & Clutter.ModifierType.CONTROL_MASK) !== 0 || config.preview.onDrag;
     let superPressed = mask & Clutter.ModifierType.MOD4_MASK; // windows key
     var close = false;
 
@@ -825,24 +822,21 @@ function checkIfNearGrid(app) {
     var colCount = monitor.colCount;
     var rowCount = monitor.rowCount;
 
-    var colWidth = Math.floor(monitor.width / colCount);
-    var rowHeight = Math.floor(monitor.height / rowCount);
+    var c = trackIndexAt(monitor.colOffsets, mouseX - monitor.leftEdge);
+    var r = trackIndexAt(monitor.rowOffsets, mouseY - monitor.topEdge);
+    var colWidth = monitor.colTracks[c];
+    var rowHeight = monitor.rowTracks[Math.min(r, rowCount - 1)];
 
+    var gridX = monitor.leftEdge + monitor.colOffsets[c];
+    var inGrid = mouseX >= gridX && mouseX <= gridX + colWidth;
+    var centerOfGrid = mouseX >= Math.floor(gridX + colWidth / 3) && mouseX <= Math.floor(gridX + (2 * colWidth / 3));
+    var topRow = mouseY <= monitor.topEdge + monitor.rowTracks[0];
+    var bottomRow = mouseY >= monitor.bottomEdge - monitor.rowTracks[rowCount - 1];
     let window = app.get_frame_rect();
     _log(`checkIfNearGrid) mouse - mouseX:${mouseX} mouseY:${mouseY} mask:${mask}`);
     _log(`checkIfNearGrid) keys - ctrl:${ctrlPressed} superPressed:${superPressed}`);
     _log(`checkIfNearGrid) monitor - x:${monitor.x} y:${monitor.y} w:${monitor.width} h:${monitor.height}`);
     _log(`checkIfNearGrid) window - x:${window.x} y:${window.y} w:${window.width} h:${window.height}`);
-    var c = Math.floor((mouseX - monitor.leftEdge) / colWidth);
-    var r = Math.floor((mouseY - monitor.topEdge) / rowHeight);
-    c = Math.max(0, Math.min(c, colCount - 1));
-    r = Math.max(0, Math.min(r, rowCount - 1));
-
-    var gridX = c * colWidth + monitor.leftEdge;
-    var inGrid = mouseX >= gridX && mouseX <= gridX + colWidth;
-    var centerOfGrid = mouseX >= Math.floor(gridX + colWidth / 3) && mouseX <= Math.floor(gridX + (2 * colWidth / 3));
-    var topRow = mouseY <= monitor.topEdge + rowHeight;
-    var bottomRow = mouseY >= monitor.bottomEdge - rowHeight;
     var nearTop = isClose(mouseY, monitor.topEdge) || mouseY <= monitor.topEdge;
     var nearBottom = isClose(mouseY, monitor.bottomEdge) || mouseY >= monitor.bottomEdge;
     var nearLeft = isClose(mouseX, monitor.leftEdge) || mouseX <= monitor.leftEdge;
@@ -871,7 +865,7 @@ function checkIfNearGrid(app) {
             row: Math.min(r, dragStart.row),
             width: Math.abs(c - dragStart.col) + 1,
             height: Math.abs(r - dragStart.row) + 1,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (nearTop && nearCenterH) {
         // If we are in the center top, show a preview for maximize
@@ -880,7 +874,7 @@ function checkIfNearGrid(app) {
             row: 0,
             width: colCount,
             height: rowCount,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (nearBottom && nearCenterH) {
         // If we are in the center bottom, show a preview for bottom maximized horizontally
@@ -889,7 +883,7 @@ function checkIfNearGrid(app) {
             row: rowCount - 1,
             width: colCount,
             height: 1,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (nearLeft && nearCenterV) {
         // If we are in the center left, show a preview for left maximize
@@ -899,14 +893,14 @@ function checkIfNearGrid(app) {
                 row: 0,
                 width: 2,
                 height: rowCount,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         } else {
             showPreview({
                 col: 0,
                 row: 0,
                 width: 1,
                 height: rowCount,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearRight && nearCenterV) {
@@ -917,14 +911,14 @@ function checkIfNearGrid(app) {
                 row: 0,
                 width: 2,
                 height: rowCount,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         } else {
             showPreview({
                 col: colCount - 1,
                 row: 0,
                 width: 1,
                 height: rowCount,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearLeft && topRow) {
@@ -935,14 +929,14 @@ function checkIfNearGrid(app) {
                 row: 0,
                 width: 2,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         } else {
             showPreview({
                 col: 0,
                 row: 0,
                 width: 1,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearLeft && bottomRow) {
@@ -953,14 +947,14 @@ function checkIfNearGrid(app) {
                 row: rowCount - 1,
                 width: 2,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         } else {
             showPreview({
                 col: 0,
                 row: rowCount - 1,
                 width: 1,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearRight && topRow) {
@@ -971,14 +965,14 @@ function checkIfNearGrid(app) {
                 row: 0,
                 width: 2,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         } else {
             showPreview({
                 col: colCount - 1,
                 row: 0,
                 width: 1,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearRight && bottomRow) {
@@ -989,7 +983,7 @@ function checkIfNearGrid(app) {
                 row: rowCount - 1,
                 width: 2,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
             close = true;
         } else if (ctrlPressed || nearLeft || nearRight) {
             // If we are close to the left or right or ctrl pressed, show the preview, wherever the pointer is
@@ -998,7 +992,7 @@ function checkIfNearGrid(app) {
                 row: rowCount - 1,
                 width: 1,
                 height: 1,
-            }, monitor.x, monitor.y, colWidth, rowHeight);
+            }, monitor);
         }
         close = true;
     } else if (nearTop && inGrid) {
@@ -1008,7 +1002,7 @@ function checkIfNearGrid(app) {
             row: 0,
             width: 1,
             height: 1,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (nearBottom && centerOfGrid) {
         // If we are close to the bottom and in the middle of a grid, show a preview for the bottom grid item at full height
@@ -1017,7 +1011,7 @@ function checkIfNearGrid(app) {
             row: 0,
             width: 1,
             height: rowCount,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (nearBottom && inGrid) {
         // If we are close to the bottom, show a preview for the bottom grid item
@@ -1026,7 +1020,7 @@ function checkIfNearGrid(app) {
             row: rowCount - 1,
             width: 1,
             height: 1,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     } else if (ctrlPressed || nearLeft || nearRight) {
         // If we are close to the left or right or ctrl pressed, show the preview, wherever the pointer is
@@ -1035,7 +1029,7 @@ function checkIfNearGrid(app) {
             row: r,
             width: 1,
             height: 1,
-        }, monitor.x, monitor.y, colWidth, rowHeight);
+        }, monitor);
         close = true;
     }
 
@@ -1068,6 +1062,87 @@ function getCurrentMonitor() {
 }
 
 /**
+ * Parse a comma separated list of relative weights, e.g. "1,2,1".
+ * Returns null when the input is empty, malformed, or doesn't match count.
+ *
+ * @param {string} str - the raw setting value
+ * @param {number} count - number of tracks (columns or rows) expected
+ */
+function parseTrackWeights(str, count) {
+    if (!str || typeof str !== 'string')
+        return null;
+
+    const parts = str.split(',').map(part => parseFloat(part.trim()));
+    if (parts.length !== count)
+        return null;
+
+    if (parts.some(part => !isFinite(part) || part <= 0))
+        return null;
+
+    return parts;
+}
+
+/**
+ * Split a total pixel size into `count` tracks according to optional weights.
+ * Falls back to equal tracks when weights are missing/invalid. The last track
+ * absorbs any rounding remainder so the tracks always sum to `total`.
+ *
+ * @param {number} total - total pixels to distribute
+ * @param {number} count - number of tracks
+ * @param {string} weightsStr - raw weight setting, e.g. "1,2,1"
+ */
+function computeTracks(total, count, weightsStr) {
+    let weights = parseTrackWeights(weightsStr, count);
+    if (!weights)
+        weights = new Array(count).fill(1);
+
+    const weightSum = weights.reduce((acc, weight) => acc + weight, 0);
+    const tracks = [];
+    let used = 0;
+    for (let i = 0; i < count; i++) {
+        let size;
+        if (i === count - 1) {
+            size = total - used;
+        } else {
+            size = Math.floor(total * weights[i] / weightSum);
+            used += size;
+        }
+        tracks.push(size);
+    }
+
+    return tracks;
+}
+
+/**
+ * Build a prefix-sum offset array from track sizes. The result has
+ * tracks.length + 1 entries; entry i is the start of track i in pixels.
+ *
+ * @param {number[]} tracks - sizes in pixels
+ */
+function trackOffsets(tracks) {
+    const offsets = [0];
+    for (let i = 0; i < tracks.length; i++)
+        offsets.push(offsets[i] + tracks[i]);
+
+    return offsets;
+}
+
+/**
+ * Find the index of the track containing the given pixel position.
+ *
+ * @param {number[]} offsets - prefix-sum offsets from trackOffsets()
+ * @param {number} pos - position in pixels relative to the track area
+ */
+function trackIndexAt(offsets, pos) {
+    for (let i = 0; i < offsets.length - 1; i++) {
+        if (pos < offsets[i + 1])
+            return i;
+    }
+
+    return offsets.length - 2;
+}
+
+/**
  * @param {int} monitorIndex self explanatory
  */
 function getMonitorInfo(monitorIndex) {
@@ -1080,6 +1155,12 @@ function getMonitorInfo(monitorIndex) {
     // swap col and row in portrait mode
     if (isPortrait)
         [colCount, rowCount] = [rowCount, colCount];
+
+    // Weights are only applied when their entry count matches the track count
+    // (e.g. after a portrait swap or for the non-ultrawide grids they fall
+    // back to equal tracks automatically)
+    const colTracks = computeTracks(space.width, colCount, isPortrait ? config.rowHeights : config.colWidths);
+    const rowTracks = computeTracks(space.height, rowCount, isPortrait ? config.colWidths : config.rowHeights);
 
     let monitor = {
         monitorIndex,
@@ -1095,6 +1176,10 @@ function getMonitorInfo(monitorIndex) {
         isNotUltrawide,
         colCount,
         rowCount,
+        colTracks,
+        rowTracks,
+        colOffsets: trackOffsets(colTracks),
+        rowOffsets: trackOffsets(rowTracks),
     };
     return monitor;
 }

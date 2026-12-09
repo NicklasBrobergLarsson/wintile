@@ -53,6 +53,34 @@
                 </child>
 
                 <child>
+                    <object class="AdwActionRow" id="colWidthsRow">
+                        <property name="title">Column widths</property>
+                        <property name="subtitle">Relative widths, comma separated, e.g. "1,2,1" makes the middle column twice as wide. Empty = equal widths.</property>
+
+                        <child>
+                            <object class="GtkEntry" id="colWidthsInput">
+                                <property name="placeholder-text">1,2,1</property>
+                                <property name="width-chars">14</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+
+                <child>
+                    <object class="AdwActionRow" id="rowHeightsRow">
+                        <property name="title">Row heights</property>
+                        <property name="subtitle">Relative heights, comma separated, e.g. "1,2,1" makes the middle row twice as tall. Empty = equal heights.</property>
+
+                        <child>
+                            <object class="GtkEntry" id="rowHeightsInput">
+                                <property name="placeholder-text">1,2,1</property>
+                                <property name="width-chars">14</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+
+                <child>
                     <object class="AdwActionRow" id="ultrawideOnlyRow">
                         <property name="title">Use different rows and columns for non-ultrawide monitors</property>
 
@@ -161,6 +189,20 @@
                         <child>
                             <object class="GtkCheckButton" id="previewInput">
                                 <property name="active">true</property>
+                            </object>
+                        </child>
+                    </object>
+                </child>
+
+                <!-- Preview On Drag Row -->
+                <child>
+                    <object class="AdwActionRow" id="previewOnDragRow">
+                        <property name="title">Show snap preview whenever dragging a window</property>
+                        <property name="subtitle">Like holding Ctrl while dragging — the snap target is shown at the hovered cell, not only near screen edges</property>
+
+                        <child>
+                            <object class="GtkCheckButton" id="previewOnDragInput">
+                                <property name="active">false</property>
                             </object>
                         </child>
                     </object>
